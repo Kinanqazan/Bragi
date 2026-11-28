@@ -36,6 +36,35 @@ const useStyles = makeStyles((theme) => ({
   button: {
     color: theme.palette.type === 'dark' ? 'white' : undefined,
   },
+  playlistList: {
+    [theme.breakpoints.up('md')]: {
+      '& .RaList-content': {
+        backgroundColor: 'transparent',
+        boxShadow: 'none',
+      },
+    },
+  },
+  grid: {
+    [theme.breakpoints.up('md')]: {
+      '& .MuiTableCell-root': {
+        borderBottom: 0,
+      },
+      '& .MuiTableHead-root .MuiTableCell-root': {
+        backgroundColor: 'transparent',
+        borderBottom: `1px solid ${theme.palette.divider}`,
+        color: theme.palette.text.secondary,
+        fontSize: '0.75rem',
+        fontWeight: 700,
+        textTransform: 'uppercase',
+      },
+      '& .MuiTableRow-root': {
+        backgroundColor: 'transparent',
+      },
+      '& .MuiTableBody-root .MuiTableRow-root:hover': {
+        backgroundColor: theme.palette.action.hover,
+      },
+    },
+  },
 }))
 
 const PlaylistFilter = (props) => {
@@ -135,6 +164,7 @@ const PlaylistListBulkActions = (props) => {
 }
 
 const PlaylistList = (props) => {
+  const classes = useStyles()
   const isXsmall = useMediaQuery((theme) => theme.breakpoints.down('xs'))
   const isDesktop = useMediaQuery((theme) => theme.breakpoints.up('md'))
   useResourceRefresh('playlist')
@@ -171,9 +201,10 @@ const PlaylistList = (props) => {
       sort={{ field: 'name', order: 'ASC' }}
       filters={<PlaylistFilter />}
       actions={false}
+      className={classes.playlistList}
       bulkActionButtons={!isXsmall && <PlaylistListBulkActions />}
     >
-      <Datagrid rowClick="show" isRowSelectable={(r) => isWritable(r?.ownerId)}>
+      <Datagrid className={classes.grid} rowClick="show" isRowSelectable={(r) => isWritable(r?.ownerId)}>
         <ArtworkAvatar source="id" variant="square" />
         <TextField source="name" />
         {columns}

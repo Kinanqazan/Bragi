@@ -38,6 +38,8 @@ class BragiCastItemConverter : MediaItemConverter {
     }
 
     override fun toMediaItem(mediaQueueItem: MediaQueueItem): MediaItem {
+        // Cast can briefly report a queue item before its media details arrive.
+        if (mediaQueueItem.media == null) return MediaItem.EMPTY
         val item = delegate.toMediaItem(mediaQueueItem)
         val data = mediaQueueItem.media?.customData ?: return item
         val extras = Bundle().apply {

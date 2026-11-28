@@ -120,6 +120,7 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -147,8 +148,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.SolidColor
@@ -181,6 +188,7 @@ import org.bragi.nativeapp.MusicViewModel
 import org.bragi.nativeapp.PlaybackState
 import org.bragi.nativeapp.hasMusicAccess
 import org.bragi.nativeapp.library.Track
+import org.bragi.nativeapp.library.NativePlaylist
 import org.bragi.nativeapp.library.SongTag
 import org.bragi.nativeapp.library.artworkCacheKey
 import org.bragi.nativeapp.library.LibraryArtist
@@ -305,10 +313,13 @@ fun BragiApp(model: MusicViewModel = viewModel()) {
     var page by rememberSaveable { mutableStateOf("Songs") }
     var selectedSongId by rememberSaveable { mutableStateOf<String?>(null) }
     var songMenu by remember { mutableStateOf<Track?>(null) }
+    var songToAdd by remember(source) { mutableStateOf<Track?>(null) }
     var songToDelete by remember { mutableStateOf<Track?>(null) }
     var artistDestination by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedArtist by rememberSaveable(source) { mutableStateOf<String?>(null) }
     var selectedAlbum by rememberSaveable(source) { mutableStateOf<String?>(null) }
+    var selectedPlaylist by remember(source) { mutableStateOf<NativePlaylist?>(null) }
+    var playlistTracks by remember(source) { mutableStateOf<List<Track>>(emptyList()) }
     var showServer by rememberSaveable { mutableStateOf(false) }
     var topBarOffset by remember { mutableFloatStateOf(0f) }
     var topBarHeight by remember { mutableIntStateOf(0) }
@@ -371,7 +382,7 @@ fun BragiApp(model: MusicViewModel = viewModel()) {
                     listOf("Songs" to BragiIcon.Music, "Artists" to BragiIcon.Artist, "Albums" to BragiIcon.Album,
                         "For you" to BragiIcon.Explore, "Playlists" to BragiIcon.Playlist, "Statistics" to BragiIcon.Statistics).forEach { (destination, icon) ->
                         NavigationDrawerItem(label = { Text(destination) }, icon = { Glyph(icon, null) }, selected = page == destination,
-                            onClick = { if (destination == "Artists") selectedArtist = null; if (destination == "Albums") selectedAlbum = null; page = destination; scope.launch { drawer.close() } }, colors = drawerItemColors(), modifier = Modifier.padding(horizontal = 12.dp))
+                            onClick = { if (destination == "Artists") selectedArtist = null; if (destination == "Albums") selectedAlbum = null; if (destination == "Playlists") { selectedPlaylist = null; playlistTracks = emptyList() }; page = destination; scope.launch { drawer.close() } }, colors = drawerItemColors(), modifier = Modifier.padding(horizontal = 12.dp))
                     }
                     if (shortcutName.isNotBlank() && shortcutUrl.isNotBlank()) {
                         NavigationDrawerItem(label = { Text(shortcutName) }, icon = { Glyph(BragiIcon.Link, null) }, selected = false,
@@ -402,7 +413,7 @@ fun BragiApp(model: MusicViewModel = viewModel()) {
                     if (playback.track != null) {
                         playerTransition.AnimatedVisibility(visible = { !it }, enter = fadeIn(tween(PlayerTransitionDurationMs, easing = LinearEasing)), exit = fadeOut(tween(PlayerTransitionDurationMs, easing = LinearEasing))) {
                             val livePlayback by model.playback.collectAsStateWithLifecycle()
-                            MiniPlayer(livePlayback, gestures, playerHeight, navigationHeight, playerPanelColor, onHeight = { miniHeight = it },
+                            MiniPlayer(livePlayback, gestures, playerHeight, navigationHeight, onHeight = { miniHeight = it },
                                 artwork = Modifier.onGloballyPositioned { val bounds = it.unclippedBounds(); if (bounds.materiallyDiffersFrom(miniArtwork)) miniArtwork = bounds }.alpha(heroAlpha),
                                 playButton = Modifier.onGloballyPositioned { val bounds = it.unclippedBounds(); if (bounds.materiallyDiffersFrom(miniPlayBounds)) miniPlayBounds = bounds },
                                 title = Modifier.alpha(if (moving) 1f - expansion else 1f), artist = Modifier.alpha(if (moving) 1f - expansion else 1f)) { gestures.animateTo(true) }
@@ -454,6 +465,9 @@ fun BragiApp(model: MusicViewModel = viewModel()) {
                 })
             } else if (page == "For you") {
                 ForYouScreen(model, source, allLibrary.tracks, topSpace)
+            } else if (page == "Playlists") {
+                PlaylistsScreen(model, source, allLibrary.tracks, playback.connected, playback.track?.id, topSpace,
+                    selectedPlaylist, onSelect = { selectedPlaylist = it }, onTracks = { playlistTracks = it })
             } else Column(Modifier.padding(top = topSpace).fillMaxSize()) {
                 EmptyState(BragiIcon.Music, page, "This page will be added in a future update.", Modifier.weight(1f), "Back to songs", { page = "Songs" })
             }
@@ -467,8 +481,8 @@ fun BragiApp(model: MusicViewModel = viewModel()) {
                     AppTopBar(showSearch, query, onMenu = { scope.launch { drawer.open() } },
                         onSearch = { showSearch = !showSearch; if (!showSearch) model.query.value = "" },
                         onQuery = { model.query.value = it; if (it.isNotBlank() && page !in listOf("Songs", "Artists", "Albums")) page = "Songs" },
-                        shuffleEnabled = playback.connected && library.tracks.isNotEmpty(),
-                        onShuffle = { if (library.tracks.isNotEmpty()) model.play(library.tracks, library.tracks.indices.random(), shuffle = true) },
+                        shuffleEnabled = playback.connected && (if (page == "Playlists" && selectedPlaylist != null) playlistTracks else library.tracks).isNotEmpty(),
+                        onShuffle = { val tracks = if (page == "Playlists" && selectedPlaylist != null) playlistTracks else library.tracks; if (tracks.isNotEmpty()) model.play(tracks, tracks.indices.random(), shuffle = true) },
                         castSelected = castSelected, onCast = { showCast = true })
                 }
             }
@@ -499,11 +513,13 @@ fun BragiApp(model: MusicViewModel = viewModel()) {
                         }
                         SongMenuOption("Open song page", BragiIcon.Music) { songMenu = null; selectedSongId = song.id; page = "Song" }
                         SongMenuOption("Play next", BragiIcon.Queue, enabled = playback.connected) { songMenu = null; model.playNext(song) }
+                        SongMenuOption("Add to playlist", BragiIcon.Playlist) { songMenu = null; songToAdd = song }
                         if (song.id.startsWith("server:")) SongMenuOption("Delete", BragiIcon.Delete, destructive = true) { songMenu = null; songToDelete = song }
                     }
                 }
             }
         }
+        songToAdd?.let { song -> AddSongToPlaylistDialog(song, model, onDismiss = { songToAdd = null }) }
         songToDelete?.let { song -> DeleteSongDialog(song, model, onDismiss = { songToDelete = null }, onDeleted = { songToDelete = null }) }
         BackHandler(enabled = page == "Song") { page = "Songs" }
         BackHandler(enabled = page == "Settings" && !playerTransitionState.currentState && !playerTransitionState.targetState) { page = "Songs" }
@@ -620,7 +636,8 @@ private fun SongPage(track: Track, model: MusicViewModel, modifier: Modifier, on
                     modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp))
             }
             Text("Separate genres and moods with commas", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth())
-            Button(onClick = {
+            Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = {
                 val changes = org.json.JSONObject()
                 if (title != track.title) changes.put("title", title)
                 if (artist != track.artist) changes.put("artist", artist)
@@ -636,7 +653,11 @@ private fun SongPage(track: Track, model: MusicViewModel, modifier: Modifier, on
                         finally { busy = false }
                     }
                 }
-            }, enabled = !busy, modifier = Modifier.fillMaxWidth().padding(top = 20.dp)) { Text(if (busy) "Saving…" else "Save changes") }
+            }, enabled = !busy) { Glyph(BragiIcon.Save, "Save changes", Modifier.size(28.dp)) }
+            IconButton(onClick = { editing = false; message = null }, enabled = !busy) {
+                Glyph(BragiIcon.Close, "Cancel editing", Modifier.size(28.dp))
+            }
+            }
         } else {
             Text(track.artist, Modifier.padding(top = 2.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
             val tags = (track.genres.ifEmpty { listOfNotNull(track.genre) } + track.moods)
@@ -654,12 +675,19 @@ private fun SongPage(track: Track, model: MusicViewModel, modifier: Modifier, on
             if (!track.id.startsWith("server:")) Text("Metadata editing is available for server songs.", Modifier.padding(top = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         message?.let { Text(it, Modifier.fillMaxWidth().padding(top = 16.dp), color = MaterialTheme.colorScheme.error) }
-        if (track.id.startsWith("server:")) TextButton(onClick = { editing = !editing; message = null }, enabled = !busy) {
-            Text(if (editing) "Cancel editing" else "Edit metadata")
+        if (track.id.startsWith("server:") && !editing) {
+            Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { editing = !editing; message = null }, enabled = !busy) {
+                    Glyph(BragiIcon.Edit, "Edit metadata", Modifier.size(28.dp))
+                }
+                IconButton(onClick = { deleting = true }, enabled = !busy) {
+                    Icon(BragiIcon.Delete.vector, contentDescription = "Delete song", modifier = Modifier.size(28.dp), tint = MaterialTheme.colorScheme.error)
+                }
+            }
         }
-        if (track.id.startsWith("server:") && !editing) LyricsEditor(track, model)
-        if (track.id.startsWith("server:") && !editing) TextButton(onClick = { deleting = true }, enabled = !busy) {
-            Text("Delete song", color = MaterialTheme.colorScheme.error)
+        if (track.id.startsWith("server:") && !editing) {
+            androidx.compose.material3.HorizontalDivider(Modifier.fillMaxWidth().padding(top = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            LyricsEditor(track, model)
         }
         Spacer(Modifier.height(32.dp))
     }
@@ -755,7 +783,15 @@ private fun AppTopBar(showSearch: Boolean, query: String, onMenu: () -> Unit, on
                     contentColor = MaterialTheme.colorScheme.onBackground, disabledContainerColor = surfaceColor)
                 val buttonModifier = Modifier.size(48.dp).border(1.dp, borderColor, shape)
                 IconButton(onClick = onMenu, modifier = buttonModifier, colors = buttonColors) { Glyph(BragiIcon.Menu, "Open menu") }
-                Spacer(Modifier.weight(1f)); IconButton(onClick = onShuffle, enabled = shuffleEnabled, modifier = buttonModifier, colors = buttonColors) { Glyph(BragiIcon.Shuffle, "Shuffle songs") }
+                Spacer(Modifier.weight(1f)); IconButton(onClick = onShuffle, enabled = shuffleEnabled,
+                    modifier = Modifier.width(104.dp).height(48.dp).border(1.dp, borderColor, shape),
+                    colors = buttonColors) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Glyph(BragiIcon.Shuffle, null, Modifier.size(20.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Shuffle", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
                 Spacer(Modifier.width(8.dp)); IconButton(onClick = onCast, modifier = buttonModifier, colors = buttonColors) { Glyph(BragiIcon.Cast, "Cast", tint = if (castSelected) ActiveControlColor else MaterialTheme.colorScheme.onBackground) }
                 Spacer(Modifier.width(8.dp)); IconButton(onClick = onSearch, modifier = buttonModifier, colors = buttonColors) { Glyph(BragiIcon.Search, "Search your music") }
             }
@@ -1036,7 +1072,7 @@ private fun LibraryScreen(library: LibraryState, query: String, currentId: Strin
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TrackRow(track: Track, selected: Boolean, enabled: Boolean = true, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
+internal fun TrackRow(track: Track, selected: Boolean, enabled: Boolean = true, onLongClick: (() -> Unit)? = null, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth()
         .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.07f) else Color.Transparent)
         .combinedClickable(enabled = enabled || onLongClick != null, onLongClick = onLongClick, onClick = { if (enabled) onClick() })
@@ -1091,9 +1127,11 @@ private fun PlayerPlayButton(state: PlaybackState, onToggle: () -> Unit, modifie
 }
 
 @Composable
-private fun MiniPlayer(state: PlaybackState, gestures: PlayerGestureState, playerHeight: Float, navigationHeight: Int, panelColor: Color, onHeight: (Int) -> Unit, artwork: Modifier, playButton: Modifier, title: Modifier, artist: Modifier, onExpand: () -> Unit) {
+private fun MiniPlayer(state: PlaybackState, gestures: PlayerGestureState, playerHeight: Float, navigationHeight: Int, onHeight: (Int) -> Unit, artwork: Modifier, playButton: Modifier, title: Modifier, artist: Modifier, onExpand: () -> Unit) {
     val track = state.track ?: return
-    Surface(modifier = Modifier.onSizeChanged { onHeight(it.height) }, color = panelColor) {
+    Surface(modifier = Modifier.fillMaxWidth().onSizeChanged { onHeight(it.height) }.padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+        shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceVariant,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))) {
         Box {
             Row(Modifier.fillMaxWidth().semantics { contentDescription = "Open player" }.pointerInput(gestures, playerHeight) {
                 val tracker = VelocityTracker()
@@ -1105,9 +1143,39 @@ private fun MiniPlayer(state: PlaybackState, gestures: PlayerGestureState, playe
                         gestures.drag(opening = true, delta = amount, distance = (playerHeight - size.height - navigationHeight).coerceAtLeast(1f))
                         change.consume()
                     })
-            }.clickable(onClick = onExpand).height(104.dp).padding(start = 10.dp, end = 16.dp),
+            }.clickable(onClick = onExpand).height(94.dp).padding(start = 10.dp, end = 16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Artwork(track, artwork.size(84.dp), radius = 10)
+                val ringTrack = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f)
+                val progress = if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f
+                Box(artwork.size(84.dp).drawWithContent {
+                    drawContent()
+                    val stroke = 2.dp.toPx()
+                    val inset = stroke / 2f
+                    val right = size.width - inset
+                    val bottom = size.height - inset
+                    val radius = 10.dp.toPx().coerceAtMost(size.minDimension / 2f) - inset
+                    val path = Path().apply {
+                        moveTo(size.width / 2f, inset)
+                        lineTo(right - radius, inset)
+                        quadraticTo(right, inset, right, inset + radius)
+                        lineTo(right, bottom - radius)
+                        quadraticTo(right, bottom, right - radius, bottom)
+                        lineTo(inset + radius, bottom)
+                        quadraticTo(inset, bottom, inset, bottom - radius)
+                        lineTo(inset, inset + radius)
+                        quadraticTo(inset, inset, inset + radius, inset)
+                        close()
+                    }
+                    drawPath(path, ringTrack, style = Stroke(width = stroke))
+                    if (progress > 0f) {
+                        val measure = PathMeasure().apply { setPath(path, false) }
+                        val segment = Path()
+                        measure.getSegment(0f, measure.length * progress, segment)
+                        drawPath(segment, ActiveControlColor, style = Stroke(width = stroke, cap = StrokeCap.Round))
+                    }
+                }) {
+                    Artwork(track, Modifier.fillMaxSize(), radius = 10)
+                }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(track.title, modifier = title, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -1118,8 +1186,6 @@ private fun MiniPlayer(state: PlaybackState, gestures: PlayerGestureState, playe
                 Spacer(Modifier.width(8.dp))
                 Spacer(playButton.size(60.dp))
             }
-            LinearProgressIndicator(progress = { if (state.durationMs > 0) (state.positionMs.toFloat() / state.durationMs).coerceIn(0f, 1f) else 0f },
-                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp), color = ActiveControlColor, trackColor = Color.Transparent)
         }
     }
 }
@@ -1191,7 +1257,14 @@ private fun PlayerScreen(state: PlaybackState, model: MusicViewModel, gestures: 
                 style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
             Spacer(Modifier.height(20.dp))
             if (showLyrics) {
-                LyricsArtwork(track, state.positionMs, state.canSeek, model, artwork.size(artworkSize), onClose = { showLyrics = false })
+                LyricsArtwork(track, state.positionMs, state.canSeek, model, artwork.size(artworkSize).layout { measurable, constraints ->
+                    val extraWidth = 32.dp.roundToPx()
+                    val placeable = measurable.measure(constraints.copy(
+                        minWidth = constraints.minWidth + extraWidth,
+                        maxWidth = constraints.maxWidth + extraWidth
+                    ))
+                    layout(constraints.maxWidth, placeable.height) { placeable.placeRelative(-extraWidth / 2, 0) }
+                }, onClose = { showLyrics = false })
             } else {
                 SwipeableArtwork(track, state.queueIndex, state.previousTrack, state.nextTrack, artworkSize,
                     artwork, onPrevious = model::previousTrack, onNext = model::next)
@@ -1235,14 +1308,18 @@ private fun PlayerScreen(state: PlaybackState, model: MusicViewModel, gestures: 
         }
     }
     if (showQueue) {
-        ModalBottomSheet(onDismissRequest = { showQueue = false }) {
+        ModalBottomSheet(onDismissRequest = { showQueue = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            val queueHeight = (LocalConfiguration.current.screenHeightDp * 0.75f - 32f).coerceAtLeast(0f).dp
+            Column(Modifier.height(queueHeight)) {
             Text("Play queue", style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp))
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 520.dp),
+            LazyColumn(Modifier.fillMaxWidth().weight(1f),
                 contentPadding = PaddingValues(bottom = 24.dp)) {
                 itemsIndexed(state.queue, key = { index, song -> "$index:${song.id}" }) { index, song ->
                     TrackRow(song, selected = index == state.queueIndex, onClick = { model.playQueueIndex(index) })
                 }
+            }
             }
         }
     }
@@ -1332,6 +1409,7 @@ private fun LyricsArtwork(track: Track, positionMs: Long, canSeek: Boolean, mode
         }
     }
     val lines = (result as? LyricsResult.Loaded)?.lines.orEmpty()
+    val hasTimedLines = lines.any { it.startMs != null }
     val active = lines.indexOfLast { it.startMs != null && it.startMs <= positionMs + 200 }
     val listState = rememberLazyListState()
     LaunchedEffect(active, track.id) {
@@ -1350,9 +1428,7 @@ private fun LyricsArtwork(track: Track, positionMs: Long, canSeek: Boolean, mode
             }
         }
     }
-    BoxWithConstraints(modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xFF0A0A0F))
-        .border(2.dp, ActiveControlColor, RoundedCornerShape(24.dp))
-        .clickable(onClickLabel = "Return to artwork", onClick = onClose), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.clickable(onClickLabel = "Return to artwork", onClick = onClose), contentAlignment = Alignment.Center) {
         when (result) {
             LyricsResult.Loading -> CircularProgressIndicator()
             LyricsResult.Failed -> Text("Couldn’t load lyrics. Tap to return to artwork.", color = Color.White, textAlign = TextAlign.Center, modifier = Modifier.padding(24.dp))
@@ -1367,16 +1443,24 @@ private fun LyricsArtwork(track: Track, positionMs: Long, canSeek: Boolean, mode
                     saveWarning?.let { Text(it, Modifier.padding(top = 12.dp), color = Color.White, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall) }
                 }
             } else {
-                LazyColumn(state = listState, modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = maxHeight / 2),
-                    verticalArrangement = Arrangement.spacedBy(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                LazyColumn(state = listState, modifier = Modifier.fillMaxSize()
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(brush = Brush.verticalGradient(
+                            0f to Color.Transparent, 0.24f to Color.Black,
+                            0.76f to Color.Black, 1f to Color.Transparent
+                        ), blendMode = BlendMode.DstIn)
+                    },
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = maxHeight / 2),
+                    verticalArrangement = Arrangement.spacedBy(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     itemsIndexed(lines) { index, line ->
                         val current = index == active
                         Text(line.text, modifier = Modifier.fillMaxWidth().then(
                             if (line.startMs != null && canSeek) Modifier.clickable { model.seek(line.startMs) } else Modifier
-                        ), color = if (current || active < 0) Color.White else Color.White.copy(alpha = 0.45f),
-                            textAlign = TextAlign.Center, fontSize = if (current) 23.sp else 21.sp,
-                            lineHeight = if (current) 31.sp else 29.sp,
+                        ), color = if (current) Color.White else Color.White.copy(alpha = if (hasTimedLines) 0.65f else 0.9f),
+                            textAlign = TextAlign.Center, fontSize = if (current) 29.sp else 24.sp,
+                            lineHeight = if (current) 37.sp else 33.sp,
                             fontWeight = if (current) FontWeight.Bold else FontWeight.Medium)
                     }
                 }
@@ -1449,7 +1533,7 @@ private fun Rect.materiallyDiffersFrom(other: Rect?): Boolean = other == null ||
     abs(right - other.right) > 1.5f || abs(bottom - other.bottom) > 1.5f
 
 @Composable
-private fun Artwork(track: Track, modifier: Modifier, radius: Int) {
+internal fun Artwork(track: Track, modifier: Modifier, radius: Int) {
     val context = LocalContext.current
     val imageRequest = remember(context, track.artworkUri) {
         track.artworkUri?.let { uri -> ImageRequest.Builder(context).data(uri)
@@ -1489,7 +1573,7 @@ private fun ErrorMessage(message: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Glyph(icon: BragiIcon, description: String?, modifier: Modifier = Modifier,
+internal fun Glyph(icon: BragiIcon, description: String?, modifier: Modifier = Modifier,
     tint: Color = androidx.compose.material3.LocalContentColor.current) {
     Icon(icon.vector, description, modifier.size(24.dp), tint)
 }

@@ -188,6 +188,45 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private val playlistPrefs by lazy { getApplication<Application>().getSharedPreferences("native-playlists", android.content.Context.MODE_PRIVATE) }
+    private fun localPlaylists() = runCatching { org.json.JSONArray(playlistPrefs.getString("items", "[]")) }.getOrDefault(org.json.JSONArray())
+    private fun saveLocalPlaylists(items: org.json.JSONArray) { playlistPrefs.edit().putString("items", items.toString()).apply() }
+    suspend fun playlists(): List<org.bragi.nativeapp.library.NativePlaylist> {
+        if (source.value == "Server") return (server ?: error("Connect to your server first.")).playlists()
+        val items = localPlaylists()
+        return (0 until items.length()).map { items.getJSONObject(it) }.map { org.bragi.nativeapp.library.NativePlaylist(it.getString("id"), it.getString("name"), it.getJSONArray("songs").length()) }
+    }
+    suspend fun playlistSongs(id: String): List<String> {
+        if (source.value == "Server") return (server ?: error("Connect to your server first.")).playlistSongs(id)
+        val items = localPlaylists()
+        val songs = (0 until items.length()).map { items.getJSONObject(it) }.firstOrNull { it.getString("id") == id }?.getJSONArray("songs") ?: error("Playlist not found")
+        return (0 until songs.length()).map { songs.getString(it) }
+    }
+    private fun updateLocalPlaylist(id: String, update: (org.json.JSONObject) -> Unit) {
+        val items = localPlaylists()
+        val item = (0 until items.length()).map { items.getJSONObject(it) }.firstOrNull { it.getString("id") == id } ?: error("Playlist not found")
+        update(item); saveLocalPlaylists(items)
+    }
+    suspend fun createPlaylist(name: String) {
+        if (source.value == "Server") { (server ?: error("Connect to your server first.")).createPlaylist(name); return }
+        val items = localPlaylists(); items.put(org.json.JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("name", name).put("songs", org.json.JSONArray())); saveLocalPlaylists(items)
+    }
+    suspend fun renamePlaylist(id: String, name: String) {
+        if (source.value == "Server") (server ?: error("Connect to your server first.")).renamePlaylist(id, name) else updateLocalPlaylist(id) { it.put("name", name) }
+    }
+    suspend fun deletePlaylist(id: String) {
+        if (source.value == "Server") { (server ?: error("Connect to your server first.")).deletePlaylist(id); return }
+        val items = localPlaylists(); val result = org.json.JSONArray()
+        for (i in 0 until items.length()) if (items.getJSONObject(i).getString("id") != id) result.put(items.getJSONObject(i))
+        saveLocalPlaylists(result)
+    }
+    suspend fun addPlaylistSong(id: String, songId: String) {
+        if (source.value == "Server") (server ?: error("Connect to your server first.")).addPlaylistSong(id, songId) else updateLocalPlaylist(id) { it.getJSONArray("songs").put(songId) }
+    }
+    suspend fun removePlaylistSong(id: String, index: Int) {
+        if (source.value == "Server") (server ?: error("Connect to your server first.")).removePlaylistSong(id, index) else updateLocalPlaylist(id) { it.getJSONArray("songs").remove(index) }
+    }
+
     suspend fun lyricsFor(track: Track): List<org.bragi.nativeapp.library.LyricLine> {
         if (!track.id.startsWith("server:")) return emptyList()
         return (server ?: throw IllegalStateException("Connect to the server to load lyrics.")).lyrics(track.id)
@@ -380,10 +419,15 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         )
         libraryData.value = libraryData.value.copy(tracks = libraryData.value.tracks.map { if (it.id == track.id) updated else it })
         genres.value = libraryData.value.tracks.flatMap { listOfNotNull(it.genre) + it.genres + it.moods }.distinctBy { it.lowercase(java.util.Locale.ROOT) }.sortedBy { it.lowercase(java.util.Locale.ROOT) }
+        selectedQueue = selectedQueue.map { if (it.id == track.id) updated else it }
+        knownQueueTracks = knownQueueTracks + (updated.id to updated)
         controller?.let { player ->
-            for (index in 0 until player.mediaItemCount) {
-                if (player.getMediaItemAt(index).mediaId == track.id) player.replaceMediaItem(index, updated.toMediaItem())
+            if (player.deviceInfo.playbackType != DeviceInfo.PLAYBACK_TYPE_REMOTE) {
+                for (index in 0 until player.mediaItemCount) {
+                    if (player.getMediaItemAt(index).mediaId == track.id) player.replaceMediaItem(index, updated.toMediaItem())
+                }
             }
+            refreshQueue(player)
         }
         updatePlayback()
         return warning
@@ -551,6 +595,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
             val id = item.mediaId.ifBlank { castTrack?.id.orEmpty() }
             val known = library[id] ?: knownQueueTracks[id] ?: castTrack
             if (item.mediaId.isBlank()) known ?: Track("loading:$index", "", "Loading song…", "", "", 0)
+            else if (player.deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE && known != null) known
             else item.toTrack(known = known)
         }
         if (queue.isEmpty()) knownQueueTracks = emptyMap()
@@ -562,6 +607,7 @@ class MusicViewModel(application: Application) : AndroidViewModel(application) {
         val library = libraryTracksById()
         val current = player.currentMediaItem?.let { item ->
             if (item.mediaId.isBlank()) queue.getOrNull(player.currentMediaItemIndex)
+            else if (player.deviceInfo.playbackType == DeviceInfo.PLAYBACK_TYPE_REMOTE) library[item.mediaId] ?: knownQueueTracks[item.mediaId] ?: item.toTrack()
             else item.toTrack(known = library[item.mediaId] ?: knownQueueTracks[item.mediaId])
         }
         fun trackAt(index: Int): Track? = queue.getOrNull(index)?.let { library[it.id] ?: it }

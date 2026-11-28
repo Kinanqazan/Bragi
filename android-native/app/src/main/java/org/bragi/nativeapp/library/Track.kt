@@ -1,5 +1,6 @@
 package org.bragi.nativeapp.library
 
+data class NativePlaylist(val id: String, val name: String, val count: Int, val readOnly: Boolean = false)
 data class LyricLine(val text: String, val startMs: Long? = null)
 data class Recommendation(val title: String, val artist: String, val recordingId: String?, val artwork: String?, val libraryId: String?)
 data class Recommendations(val linked: Boolean, val user: String = "", val tracks: List<Recommendation> = emptyList(), val partialError: Boolean = false)

@@ -26,6 +26,7 @@ import {
   useResourceRefresh,
 } from '../common'
 import config from '../config'
+import { MOBILE_BACKGROUND_COLOR } from '../consts'
 import en from '../i18n/en.json'
 import { formatBytes } from '../utils/index.js'
 import { songFilterStyles } from '../song/SongList'
@@ -161,7 +162,7 @@ const useStyles = makeStyles((theme) => ({
     position: 'sticky',
     top: 0,
     zIndex: 2,
-    backgroundColor: theme.palette.background.default,
+    backgroundColor: theme.palette.type === 'dark' ? MOBILE_BACKGROUND_COLOR : theme.palette.background.default,
     display: 'grid',
     alignItems: 'center',
     gap: 16,

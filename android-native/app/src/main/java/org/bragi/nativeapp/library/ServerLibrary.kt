@@ -108,6 +108,22 @@ class ServerLibrary(address: String, private val username: String, private val p
         tracks to genres
     }
 
+    suspend fun playlists(): List<NativePlaylist> = withContext(Dispatchers.IO) {
+        val entries = request("getPlaylists").optJSONObject("playlists")?.optJSONArray("playlist")
+        (0 until (entries?.length() ?: 0)).mapNotNull { i -> entries?.optJSONObject(i)?.let {
+            NativePlaylist(it.getString("id"), it.optString("name"), it.optInt("songCount"), it.optBoolean("readonly"))
+        } }
+    }
+    suspend fun playlistSongs(id: String): List<String> = withContext(Dispatchers.IO) {
+        val entries = request("getPlaylist", mapOf("id" to id)).getJSONObject("playlist").optJSONArray("entry")
+        (0 until (entries?.length() ?: 0)).mapNotNull { entries?.optJSONObject(it)?.optString("id")?.takeIf(String::isNotBlank)?.let { song -> "server:$song" } }
+    }
+    suspend fun createPlaylist(name: String) = withContext(Dispatchers.IO) { request("createPlaylist", mapOf("name" to name)); Unit }
+    suspend fun renamePlaylist(id: String, name: String) = withContext(Dispatchers.IO) { request("updatePlaylist", mapOf("playlistId" to id, "name" to name)); Unit }
+    suspend fun deletePlaylist(id: String) = withContext(Dispatchers.IO) { request("deletePlaylist", mapOf("id" to id)); Unit }
+    suspend fun addPlaylistSong(id: String, songId: String) = withContext(Dispatchers.IO) { request("updatePlaylist", mapOf("playlistId" to id, "songIdToAdd" to songId.removePrefix("server:"))); Unit }
+    suspend fun removePlaylistSong(id: String, index: Int) = withContext(Dispatchers.IO) { request("updatePlaylist", mapOf("playlistId" to id, "songIndexToRemove" to index.toString())); Unit }
+
     suspend fun lyrics(id: String): List<LyricLine> = withContext(Dispatchers.IO) {
         val entries = request("getLyricsBySongId", mapOf("id" to id.removePrefix("server:")))
             .optJSONObject("lyricsList")?.optJSONArray("structuredLyrics") ?: return@withContext emptyList()

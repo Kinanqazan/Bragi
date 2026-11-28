@@ -35,6 +35,8 @@ internal fun LyricsEditor(track: Track, model: MusicViewModel) {
     var busy by remember(track.id) { mutableStateOf(false) }
     var error by remember(track.id) { mutableStateOf<String?>(null) }
     var showSearch by remember(track.id) { mutableStateOf(false) }
+    var expanded by remember(track.id) { mutableStateOf(false) }
+    var storageMenuOpen by remember(track.id) { mutableStateOf(false) }
     var deleting by remember(track.id) { mutableStateOf(false) }
     var switching by remember(track.id) { mutableStateOf<String?>(null) }
     fun file(key: String): JSONObject = files?.optJSONObject(key) ?: JSONObject()
@@ -51,42 +53,71 @@ internal fun LyricsEditor(track: Track, model: MusicViewModel) {
         busy = true
         try {
             val loaded = JSONObject(model.lyricsRequest(track)); files = loaded
-            val key = when { loaded.optJSONObject("lrc")?.optBoolean("exists") == true -> "lrc"; loaded.optJSONObject("txt")?.optBoolean("exists") == true -> "txt"; else -> "embedded" }
-            destination = key; draft = loaded.optJSONObject(key)?.optString("content").orEmpty()
+            destination = "embedded"; draft = loaded.optJSONObject("embedded")?.optString("content").orEmpty()
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = e.message ?: "Couldn’t load lyrics." }
         finally { busy = false }
     }
-    Spacer(Modifier.height(32.dp))
-    Text("Lyrics", Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleLarge)
+    Spacer(Modifier.height(16.dp))
+    Text("Lyrics", Modifier.fillMaxWidth().padding(bottom = 12.dp), style = MaterialTheme.typography.titleLarge)
     if (files != null) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            listOf("embedded" to "Embedded", "lrc" to "LRC", "txt" to "TXT").forEach { (key, label) ->
-                FilterChip(selected = destination == key, onClick = {
-                    if (draft != file(destination).optString("content")) switching = key else select(key)
-                }, enabled = !busy, label = { Text(label, style = MaterialTheme.typography.labelSmall) })
+        val hasChanges = draft != file(destination).optString("content")
+        val canShiftTiming = !busy && timestamp.containsMatchIn(draft)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            Box {
+                OutlinedButton(onClick = { storageMenuOpen = true }, enabled = !busy, contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    Text(when (destination) { "lrc" -> "LRC"; "txt" -> "TXT"; else -> "Embedded" })
+                    Spacer(Modifier.width(4.dp))
+                    Icon(BragiIcon.Down.vector, contentDescription = "Choose lyrics storage", modifier = Modifier.size(18.dp))
+                }
+                DropdownMenu(expanded = storageMenuOpen, onDismissRequest = { storageMenuOpen = false }) {
+                    listOf("embedded" to "Embedded", "lrc" to "LRC", "txt" to "TXT").forEach { (key, label) ->
+                        DropdownMenuItem(text = { Text(label) }, onClick = {
+                            storageMenuOpen = false
+                            if (key != destination) {
+                                if (hasChanges) switching = key else select(key)
+                            }
+                        })
+                    }
+                }
             }
-            Spacer(Modifier.weight(1f))
             IconButton(onClick = { showSearch = true }, enabled = !busy, modifier = Modifier.size(40.dp)) {
                 Icon(BragiIcon.Search.vector, contentDescription = "Search lyrics")
+            }
+            IconButton(onClick = { deleting = true }, enabled = !busy && if (destination == "embedded") file("embedded").optBoolean("exists") else (file("lrc").optBoolean("exists") || file("txt").optBoolean("exists")), modifier = Modifier.size(40.dp)) {
+                Icon(BragiIcon.Delete.vector, "Delete lyrics")
+            }
+            Spacer(Modifier.weight(1f))
+            if (hasChanges) {
+                IconButton(onClick = { draft = file(destination).optString("content"); error = null }, enabled = !busy, modifier = Modifier.size(40.dp)) { Icon(BragiIcon.Close.vector, "Discard lyrics changes") }
+                IconButton(onClick = { run {
+                    val body = JSONObject().put("content", draft).put("expectedVersion", file(destination).optString("version"))
+                    if (destination != "embedded") body.put("extension", ".$destination")
+                    val updated = JSONObject(model.lyricsRequest(track, if (destination == "embedded") "embedded" else "", "PUT", body))
+                    files = updated; draft = updated.optJSONObject(destination)?.optString("content").orEmpty()
+                    if (updated.optBoolean("refreshRequired")) error = updated.optString("refreshError").ifBlank { "Saved, but the library refresh did not finish." }
+                } }, enabled = !busy, modifier = Modifier.size(40.dp)) { Icon(BragiIcon.Save.vector, "Save lyrics") }
             }
         }
         if (destination == "embedded" && (file("lrc").optBoolean("exists") || file("txt").optBoolean("exists"))) {
             Text("Separate lyrics files take priority in the player.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        OutlinedTextField(value = draft, onValueChange = { draft = it }, label = { Text("Lyrics") }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 150.dp, max = 300.dp), enabled = !busy)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            TextButton(onClick = { draft = shiftLyricTiming(draft, -1000) }, enabled = !busy && timestamp.containsMatchIn(draft), modifier = Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) { Text("−1s") }
-            TextButton(onClick = { draft = shiftLyricTiming(draft, 1000) }, enabled = !busy && timestamp.containsMatchIn(draft), modifier = Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) { Text("+1s") }
-            IconButton(onClick = { draft = file(destination).optString("content"); error = null }, enabled = !busy && draft != file(destination).optString("content"), modifier = Modifier.weight(1f)) { Icon(BragiIcon.Close.vector, "Discard lyrics changes") }
-            IconButton(onClick = { deleting = true }, enabled = !busy && if (destination == "embedded") file("embedded").optBoolean("exists") else (file("lrc").optBoolean("exists") || file("txt").optBoolean("exists")), modifier = Modifier.weight(1f)) { Icon(BragiIcon.Delete.vector, "Delete lyrics") }
-            IconButton(onClick = { run {
-                val body = JSONObject().put("content", draft).put("expectedVersion", file(destination).optString("version"))
-                if (destination != "embedded") body.put("extension", ".$destination")
-                val updated = JSONObject(model.lyricsRequest(track, if (destination == "embedded") "embedded" else "", "PUT", body))
-                files = updated; draft = updated.optJSONObject(destination)?.optString("content").orEmpty()
-                if (updated.optBoolean("refreshRequired")) error = updated.optString("refreshError").ifBlank { "Saved, but the library refresh did not finish." }
-            } }, enabled = !busy && draft != file(destination).optString("content"), modifier = Modifier.weight(1f)) { Icon(BragiIcon.Save.vector, "Save lyrics") }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "Close lyrics" else "Open lyrics")
+            }
+            Spacer(Modifier.weight(1f))
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                OutlinedButton(onClick = { draft = shiftLyricTiming(draft, -1000) }, enabled = canShiftTiming, modifier = Modifier.height(36.dp), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("−1s") }
+                OutlinedButton(onClick = { draft = shiftLyricTiming(draft, 1000) }, enabled = canShiftTiming, modifier = Modifier.height(36.dp), contentPadding = PaddingValues(horizontal = 8.dp)) { Text("+1s") }
+            }
+        }
+        if (expanded) {
+            OutlinedTextField(
+                value = draft, onValueChange = { draft = it }, label = { Text("Lyrics") },
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 150.dp, max = 300.dp),
+                enabled = !busy,
+            )
         }
     }
     if (showSearch) LyricsSearchDialog(track, model, onDismiss = { showSearch = false }) { synced, plain ->
