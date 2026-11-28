@@ -21,6 +21,12 @@ import {
 
 const useStyles = makeStyles(
   (theme) => ({
+    page: {
+      [theme.breakpoints.up('md')]: {
+        width: '100%',
+        minWidth: 0,
+      },
+    },
     playlistActions: {
       width: '100%',
     },
@@ -38,7 +44,7 @@ const PlaylistShowLayout = (props) => {
   useScrollRestoration(!!record?.id)
 
   return (
-    <>
+    <div className={classes.page}>
       {record && <RaTitle title={<Title subTitle={record.name} />} />}
       {record && <PlaylistDetails {...context} />}
       {record && (
@@ -67,7 +73,7 @@ const PlaylistShowLayout = (props) => {
           />
         </ReferenceManyField>
       )}
-    </>
+    </div>
   )
 }
 

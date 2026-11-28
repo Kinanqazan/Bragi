@@ -25,16 +25,26 @@ const useStyles = makeStyles(
         padding: '1em',
         minWidth: '32em',
       },
+      [theme.breakpoints.up('md')]: {
+        background: 'transparent',
+        boxShadow: 'none',
+        overflow: 'visible',
+        padding: theme.spacing(1, 0, 2),
+        minWidth: 0,
+      },
     },
     cardContents: {
       display: 'flex',
+      alignItems: 'center',
     },
     details: {
       display: 'flex',
       flexDirection: 'column',
+      minWidth: 0,
     },
     content: {
-      flex: '2 0 auto',
+      flex: '1 1 auto',
+      minWidth: 0,
     },
     coverParent: {
       [theme.breakpoints.down('xs')]: {

@@ -30,9 +30,26 @@ import config from '../config'
 import { ToggleFieldsMenu } from '../common'
 import recordsToMap from '../common/recordsToMap'
 
-const useStyles = makeStyles({
-  toolbar: { display: 'flex', justifyContent: 'space-between', width: '100%' },
-})
+const useStyles = makeStyles((theme) => ({
+  toolbar: {
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: theme.spacing(1),
+    width: '100%',
+  },
+  actions: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: theme.spacing(0.5),
+    [theme.breakpoints.up('md')]: {
+      '& .MuiButton-root': {
+        color: theme.palette.text.primary,
+        textTransform: 'none',
+      },
+    },
+  },
+}))
 
 const PlaylistActions = ({ className, ids, data, record, ...rest }) => {
   const dispatch = useDispatch()
@@ -106,7 +123,7 @@ const PlaylistActions = ({ className, ids, data, record, ...rest }) => {
   return (
     <TopToolbar className={className} {...sanitizeListRestProps(rest)}>
       <div className={classes.toolbar}>
-        <div>
+        <div className={classes.actions}>
           <Button
             onClick={handlePlay}
             label={translate('resources.album.actions.playAll')}

@@ -45,6 +45,42 @@ const useStyles = makeStyles(
       transition: theme.transitions.create('margin-top'),
       position: 'relative',
       flex: '1 1 auto',
+      minWidth: 0,
+      [theme.breakpoints.up('md')]: {
+        background: 'transparent',
+        boxShadow: 'none',
+        overflowX: 'auto',
+        '& .MuiTable-root': {
+          tableLayout: 'fixed',
+        },
+        '& .MuiTableHead-root': {
+          boxShadow: 'none',
+        },
+        '& .MuiTableHead-root .MuiTableCell-root': {
+          background: 'transparent',
+          borderBottom: `1px solid ${theme.palette.divider}`,
+          color: theme.palette.text.secondary,
+          fontSize: '0.75rem',
+          fontWeight: 700,
+          textTransform: 'uppercase',
+        },
+        '& .MuiTableBody-root .MuiTableCell-root': {
+          borderBottom: 0,
+          paddingTop: theme.spacing(1.5),
+          paddingBottom: theme.spacing(1.5),
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+        },
+        '& .MuiTableBody-root .MuiTableRow-root:hover': {
+          backgroundColor: theme.palette.action.hover,
+        },
+        '& .MuiTableCell-paddingCheckbox': { width: 48 },
+        '& .column-id': { width: 56 },
+        '& .column-duration': { width: 90 },
+        '& .column-quality': { width: 105 },
+        '& .column-undefined': { width: 56 },
+      },
       [theme.breakpoints.down('xs')]: {
         boxShadow: 'none',
       },
