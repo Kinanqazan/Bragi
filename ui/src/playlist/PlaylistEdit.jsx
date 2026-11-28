@@ -1,26 +1,11 @@
 import {
   Edit,
-  FormDataConsumer,
   SimpleForm,
   TextInput,
-  TextField,
-  BooleanInput,
   required,
   useTranslate,
-  usePermissions,
-  ReferenceInput,
-  SelectInput,
 } from 'react-admin'
-import { isWritable, Title } from '../common'
-
-const SyncFragment = ({ formData, variant, ...rest }) => {
-  return (
-    <>
-      {formData.path && <BooleanInput source="sync" {...rest} />}
-      {formData.path && <TextField source="path" {...rest} />}
-    </>
-  )
-}
+import { Title } from '../common'
 
 const PlaylistTitle = ({ record }) => {
   const translate = useTranslate()
@@ -29,8 +14,6 @@ const PlaylistTitle = ({ record }) => {
 }
 
 const PlaylistEditForm = (props) => {
-  const { record } = props
-  const { permissions } = usePermissions()
   return (
     <SimpleForm redirect="list" variant={'outlined'} {...props}>
       <TextInput source="name" validate={required()} />
@@ -43,25 +26,6 @@ const PlaylistEditForm = (props) => {
           style: { resize: 'vertical' },
         }}
       />
-      {permissions === 'admin' ? (
-        <ReferenceInput
-          source="ownerId"
-          reference="user"
-          perPage={0}
-          sort={{ field: 'name', order: 'ASC' }}
-        >
-          <SelectInput
-            label={'resources.playlist.fields.ownerName'}
-            optionText="userName"
-          />
-        </ReferenceInput>
-      ) : (
-        <TextField source="ownerName" />
-      )}
-      <BooleanInput source="public" disabled={!isWritable(record.ownerId)} />
-      <FormDataConsumer>
-        {(formDataProps) => <SyncFragment {...formDataProps} />}
-      </FormDataConsumer>
     </SimpleForm>
   )
 }
