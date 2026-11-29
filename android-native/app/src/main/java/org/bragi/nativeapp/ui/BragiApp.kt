@@ -78,6 +78,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalDensity
@@ -372,7 +373,11 @@ fun BragiApp(model: MusicViewModel = viewModel()) {
     MaterialTheme(colorScheme = BragiColors) {
         Box(Modifier.fillMaxSize().onSizeChanged { playerHeight = it.height.toFloat() }) {
         ModalNavigationDrawer(drawerState = drawer, drawerContent = {
-            ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.background, drawerContentColor = MaterialTheme.colorScheme.onBackground, modifier = Modifier.width(300.dp)) {
+            val drawerEdge = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.12f)
+            ModalDrawerSheet(drawerContainerColor = MaterialTheme.colorScheme.background, drawerContentColor = MaterialTheme.colorScheme.onBackground, modifier = Modifier.width(300.dp).drawWithContent {
+                drawContent()
+                drawLine(drawerEdge, Offset(size.width - 0.5.dp.toPx(), 0f), Offset(size.width - 0.5.dp.toPx(), size.height), 1.dp.toPx())
+            }) {
                 Row(Modifier.fillMaxWidth().padding(start = 22.dp, top = 28.dp, bottom = 26.dp), verticalAlignment = Alignment.CenterVertically) {
                     Image(painterResource(R.drawable.bragi_mark), contentDescription = null, colorFilter = ColorFilter.tint(Color(0xFFA9C0A5)), modifier = Modifier.size(42.dp))
                     Spacer(Modifier.width(12.dp))
@@ -1119,9 +1124,8 @@ private fun PlayerPlayButton(state: PlaybackState, onToggle: () -> Unit, modifie
     FilledIconButton(onClick = onToggle, modifier = modifier,
         colors = IconButtonDefaults.filledIconButtonColors(containerColor = PlayerControlColor, contentColor = MaterialTheme.colorScheme.surface)) {
         Box(contentAlignment = Alignment.Center) {
-            if (state.buffering) CircularProgressIndicator(Modifier.size((48f + 8f * expansion).dp), color = MaterialTheme.colorScheme.surface, strokeWidth = 2.dp)
             Glyph(if (state.playing) BragiIcon.Pause else BragiIcon.Play,
-                if (state.playing) "Pause" else "Play", Modifier.size((42f + 6f * expansion).dp))
+                if (state.playing) "Pause" else "Play", Modifier.size((42f + 6f * expansion).dp).graphicsLayer { alpha = if (state.buffering) 0.6f else 1f })
         }
     }
 }

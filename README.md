@@ -1,6 +1,6 @@
 # Bragi
 
-![Bragi on desktop and mobile](.github/screenshots/bragi-mockup.png)
+![Bragi on desktop and mobile](.github/screenshots/readme-1.png)
 
 **Bragi** is a self-hosted music streaming server with a web player and an Android app. Keep your music on your own server and listen from your computer, phone, or Cast speakers.
 
@@ -17,6 +17,8 @@ Import TXT or LRC files, edit lyrics, and shift timestamps earlier or later in o
 
 <img src=".github/icons/song-editing.svg" width="20" height="20" align="absmiddle" alt=""> **Song editing**<br>
 Update titles, artist names, album artist names, genre and mood tags, and cover artwork.
+
+![Editing song metadata in Bragi](.github/screenshots/readme-2.png)
 
 <img src=".github/icons/cast.svg" width="20" height="20" align="absmiddle" alt=""> **Google Cast**<br>
 Play music on Chromecast, Google Home/Nest speakers, and Android TVs from the Android app or a supported browser.
@@ -74,6 +76,8 @@ The example enables administrator editing, lyrics search, and permanent file del
 3. To use a server, enter its base address, such as `https://music.example.com` or `http://192.168.1.100:4533`, and sign in with your Bragi account.
 
 The native Android app also works offline as a standalone player: choose music on your phone to browse and play locally stored audio without a server or internet connection. It supports Android 8.0 and later, background playback and Google Cast for server tracks. For build instructions, see [Android development](android-native/README.md).
+
+![Bragi native Android app](.github/screenshots/readme-3.png)
 
 ## Acknowledgements & License
 

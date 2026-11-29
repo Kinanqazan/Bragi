@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -83,7 +84,8 @@ fun CastDeviceDialog(currentTrackId: String?, onDismiss: () -> Unit) {
     var phoneSelected by remember { mutableStateOf(true) }
     DisposableEffect(router) {
         fun update() {
-            routes = router?.routes?.filter { it.isEnabled && !it.isDefault && it.matchesSelector(selector) } ?: emptyList()
+            routes = router?.routes?.filter { it.isEnabled && !it.isDefault && it.matchesSelector(selector) }
+                ?.sortedWith(compareBy<MediaRouter.RouteInfo, String>(String.CASE_INSENSITIVE_ORDER) { it.name }.thenBy { it.id }) ?: emptyList()
             val selected = router?.selectedRoute
             phoneSelected = selected?.isDefault != false
             selectedIds = when {
@@ -107,13 +109,9 @@ fun CastDeviceDialog(currentTrackId: String?, onDismiss: () -> Unit) {
     }
     Dialog(onDismissRequest = onDismiss) {
         Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)), modifier = Modifier.fillMaxWidth()) {
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)), modifier = Modifier.widthIn(max = 300.dp).fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CastDeviceRow("This phone", BragiIcon.Phone, selected = phoneSelected) {
-                        if (!phoneSelected) router?.unselect(MediaRouter.UNSELECT_REASON_STOPPED)
-                        onDismiss()
-                    }
                     if (router == null) Text("Google Cast is unavailable on this device.", Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
                     else if (routes.isEmpty()) Text("Looking for Cast devices on your network…", Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium)
                     routes.forEach { route ->
@@ -127,6 +125,11 @@ fun CastDeviceDialog(currentTrackId: String?, onDismiss: () -> Unit) {
                         Text("Phone files cannot currently be played on Cast devices. Choose a server song to cast.",
                             Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                }
+                Spacer(Modifier.padding(top = 12.dp))
+                CastDeviceRow("This phone", BragiIcon.Phone, selected = phoneSelected) {
+                    if (!phoneSelected) router?.unselect(MediaRouter.UNSELECT_REASON_STOPPED)
+                    onDismiss()
                 }
             }
         }
