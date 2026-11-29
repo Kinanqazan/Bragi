@@ -57,10 +57,10 @@ const useStyles = makeStyles(
         width: '10em',
         minWidth: '10em',
       },
-      [theme.breakpoints.up('lg')]: {
-        height: '15em',
-        width: '15em',
-        minWidth: '15em',
+      [theme.breakpoints.up('md')]: {
+        height: '7em',
+        width: '7em',
+        minWidth: '7em',
       },
       backgroundColor: 'transparent',
       display: 'flex',

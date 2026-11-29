@@ -25,6 +25,8 @@ const useStyles = makeStyles(
       [theme.breakpoints.up('md')]: {
         width: '100%',
         minWidth: 0,
+        height: '100%',
+        overflowY: 'auto',
       },
     },
     playlistActions: {

@@ -47,8 +47,8 @@ const useStyles = makeStyles(
       flex: '1 1 auto',
       minWidth: 0,
       [theme.breakpoints.up('md')]: {
-        background: 'transparent',
-        boxShadow: 'none',
+        background: 'transparent !important',
+        boxShadow: 'none !important',
         overflowX: 'auto',
         '& .MuiTable-root': {
           tableLayout: 'fixed',
@@ -57,7 +57,7 @@ const useStyles = makeStyles(
           boxShadow: 'none',
         },
         '& .MuiTableHead-root .MuiTableCell-root': {
-          background: 'transparent',
+          background: 'transparent !important',
           borderBottom: `1px solid ${theme.palette.divider}`,
           color: theme.palette.text.secondary,
           fontSize: '0.75rem',
@@ -71,6 +71,9 @@ const useStyles = makeStyles(
           overflow: 'hidden',
           textOverflow: 'ellipsis',
           whiteSpace: 'nowrap',
+        },
+        '& .MuiTableBody-root .MuiTableRow-root': {
+          backgroundColor: 'transparent',
         },
         '& .MuiTableBody-root .MuiTableRow-root:hover': {
           backgroundColor: theme.palette.action.hover,
