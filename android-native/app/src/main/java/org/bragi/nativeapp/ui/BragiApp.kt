@@ -104,6 +104,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
@@ -606,7 +607,6 @@ private fun SongPage(track: Track, model: MusicViewModel, modifier: Modifier, on
     var deleting by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val library by model.allLibrary.collectAsStateWithLifecycle()
-    var choosingTags by remember { mutableStateOf<String?>(null) }
     val artworkPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             busy = true; message = null
@@ -636,11 +636,11 @@ private fun SongPage(track: Track, model: MusicViewModel, modifier: Modifier, on
                 OutlinedTextField(value = value, onValueChange = change, label = { Text(label) }, singleLine = true, enabled = !busy, modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp))
             }
             listOf(Triple("Genres", genres, { v: String -> genres = v }), Triple("Moods", moods, { v: String -> moods = v })).forEach { (label, value, change) ->
-                OutlinedTextField(value = value, onValueChange = change, label = { Text(label) }, enabled = !busy, singleLine = true,
-                    trailingIcon = { TextButton(onClick = { choosingTags = label }, enabled = !busy) { Text("Choose") } },
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp))
+                val available = remember(library.tracks, label) {
+                    library.tracks.flatMap { if (label == "Genres") listOfNotNull(it.genre) + it.genres else it.moods }
+                }
+                TagSelector(label, value, available, enabled = !busy, onChange = change)
             }
-            Text("Separate genres and moods with commas", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = {
                 val changes = org.json.JSONObject()
@@ -697,28 +697,59 @@ private fun SongPage(track: Track, model: MusicViewModel, modifier: Modifier, on
         Spacer(Modifier.height(32.dp))
     }
     if (deleting) DeleteSongDialog(track, model, onDismiss = { deleting = false }, onDeleted = onDeleted)
-    choosingTags?.let { label ->
-        val availableTags = remember(library.tracks, label) {
-            library.tracks.flatMap { if (label == "Genres") listOfNotNull(it.genre) + it.genres else it.moods }
-                .filter { it.isNotBlank() }.distinctBy { it.lowercase(Locale.ROOT) }.sortedBy { it.lowercase(Locale.ROOT) }
-        }
-        val value = if (label == "Genres") genres else moods
-        val selected = value.split(",").map { it.trim() }.filter { it.isNotEmpty() }
-        BragiDialog(onDismissRequest = { choosingTags = null }, title = { Text("Choose $label") }, text = {
-            Column(Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
-                    availableTags.forEach { tag ->
+}
+
+@Composable
+private fun TagSelector(label: String, value: String, available: List<String>, enabled: Boolean, onChange: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
+    var newTag by remember { mutableStateOf("") }
+    val selected = value.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+    val options = (available + selected).filter { it.isNotBlank() }
+        .distinctBy { it.lowercase(Locale.ROOT) }.sortedBy { it.lowercase(Locale.ROOT) }
+    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                OutlinedTextField(
+                    value = selected.joinToString(", ").ifEmpty { "Select" },
+                    onValueChange = {}, readOnly = true, enabled = enabled, singleLine = true,
+                    label = { Text(label) },
+                    trailingIcon = { Glyph(BragiIcon.Down, null, Modifier.size(30.dp)) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Box(Modifier.matchParentSize().clickable(enabled = enabled, role = Role.Button, onClickLabel = "Select $label") { expanded = true })
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.fillMaxWidth(0.8f).heightIn(max = 360.dp)) {
+                    if (options.isEmpty()) Text("No ${label.lowercase(Locale.ROOT)} yet. Use + to add one.", Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
+                    options.forEach { tag ->
                         val checked = selected.any { it.equals(tag, ignoreCase = true) }
-                        Row(Modifier.fillMaxWidth().clickable {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(enabled = enabled) {
                             val next = if (checked) selected.filterNot { it.equals(tag, ignoreCase = true) } else selected + tag
-                            if (label == "Genres") genres = next.joinToString(", ") else moods = next.joinToString(", ")
-                        }, verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = checked, onCheckedChange = null)
-                            Text(tag, Modifier.padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
+                            onChange(next.joinToString(", "))
+                        }.padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+                            Text(tag, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodyLarge)
                         }
                     }
-                    if (availableTags.isEmpty()) Text("No ${label.lowercase(Locale.ROOT)} in your library yet. Type new values in the field.", Modifier.padding(vertical = 16.dp))
+                }
             }
-        }, confirmButton = { TextButton(onClick = { choosingTags = null }) { Text("Done") } })
+            IconButton(onClick = { adding = !adding; if (!adding) newTag = "" }, enabled = enabled) {
+                Text("+", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { contentDescription = "Add ${label.lowercase(Locale.ROOT)}" })
+            }
+        }
+        if (adding) {
+            Column {
+                OutlinedTextField(value = newTag, onValueChange = { newTag = it }, label = { Text("New ${label.dropLast(1).lowercase(Locale.ROOT)}") },
+                    singleLine = true, enabled = enabled, modifier = Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = { newTag = ""; adding = false }, enabled = enabled) { Text("Cancel") }
+                    TextButton(onClick = {
+                        val tag = newTag.trim()
+                        if (tag.isNotEmpty() && selected.none { it.equals(tag, ignoreCase = true) }) onChange((selected + tag).joinToString(", "))
+                        newTag = ""; adding = false
+                    }, enabled = enabled && newTag.isNotBlank() && !newTag.contains(',')) { Text("Add") }
+                }
+            }
+        }
     }
 }
 
